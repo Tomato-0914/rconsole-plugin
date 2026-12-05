@@ -33,3 +33,5 @@ AGENTS.md
 git-commit-message.md
 .reasonix
 sftp.json
+# 用户配置（首次启动从 config/default_config 复制）
+config/config/

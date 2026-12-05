@@ -3,12 +3,10 @@ import Version from "../model/version.js";
 import config from "../model/config.js";
 import puppeteer from "../../../lib/puppeteer/puppeteer.js";
 import lodash from "lodash";
-import YAML from "yaml";
 import fs from "node:fs";
 import path from "path";
 
 import { exec, execSync } from "node:child_process";
-import { copyFiles, deleteFolderRecursive, readCurrentDir } from "../utils/file.js";
 
 const RESTART_KEY = "Yz:restart";
 
@@ -68,8 +66,8 @@ export class Update extends plugin {
         this.isUp = false;
         const pluginDir = `./plugins/${Update.pluginName}/`;
 
-        // 保存配置文件
-        await copyFiles(`${pluginDir}config`, "./temp/rconsole-update-tmp", ["tools.yaml"]);
+        // 用户配置在 config/config/（已加入 .gitignore），pull 和强制更新的 clean -fd 都不会动它；
+        // 新增的配置项在重启时由 model/config.js 合并进去，注释不会丢
 
         let command = `git -C ${pluginDir} pull --no-rebase`;
         if (isForce) {
@@ -97,17 +95,6 @@ export class Update extends plugin {
             e.reply(`R插件更新成功，最后更新时间：${time}`);
             e.reply(await this.getLog(Update.pluginName));
         }
-
-        // 读取配置文件比对更新
-        const confFiles = await readCurrentDir("./temp/rconsole-update-tmp");
-        for (let confFile of confFiles) {
-            await this.compareAndUpdateYaml(
-                `./temp/rconsole-update-tmp/${confFile}`,
-                `./plugins/${Update.pluginName}/config/${confFile}`
-            );
-        }
-        // 删除临时文件
-        await deleteFolderRecursive("./temp/rconsole-update-tmp");
 
         if (this.isUp || isForce) {
             await this.restartAfterUpdate(e);
@@ -231,39 +218,6 @@ export class Update extends plugin {
             ]);
         } else {
             await this.reply([errMsg, stdout]);
-        }
-    }
-
-    async compareAndUpdateYaml(sourcePath, updatedPath) {
-        try {
-            // Step 1 & 2: Read and parse YAML files
-            const sourceContent = await fs.readFileSync(sourcePath, 'utf8');
-            const updatedContent = await fs.readFileSync(updatedPath, 'utf8');
-            const sourceObj = YAML.parse(sourceContent);
-            const updatedObj = YAML.parse(updatedContent);
-
-            // Step 3: Compare objects and merge changes
-            Object.keys(updatedObj).forEach(key => {
-                if (!sourceObj.hasOwnProperty(key)) {
-                    sourceObj[key] = updatedObj[key]; // Add new keys with updated values
-                }
-            });
-
-            Object.keys(sourceObj).forEach(key => {
-                if (!updatedObj.hasOwnProperty(key)) {
-                    delete sourceObj[key]; // Remove keys not present in updated object
-                }
-            });
-
-            // Step 4 & 5: Convert object back to YAML
-            const newYamlContent = YAML.stringify(sourceObj);
-
-            // Step 6: Write the updated YAML back to the updatedPath
-            await fs.writeFileSync(updatedPath, newYamlContent, 'utf8');
-
-            logger.info(`[R插件更新配置文件记录]${updatedPath}`);
-        } catch (error) {
-            logger.error(error);
         }
     }
 }
