@@ -134,7 +134,7 @@ import {
     urlTransformShortLink
 } from "../utils/common.js";
 import { convertFlvToMp4, mergeVideoWithAudio } from "../utils/ffmpeg-util.js";
-import { checkAndRemoveFile, checkFileExists, deleteFolderRecursive, findFirstMp4File, getMediaFilesAndOthers, mkdirIfNotExists } from "../utils/file.js";
+import { checkAndRemoveFile, checkFileExists, handleUploadError, deleteFolderRecursive, findFirstMp4File, getMediaFilesAndOthers, mkdirIfNotExists } from "../utils/file.js";
 import { buildBiliCommentRenderData, fetchBiliComments } from "../utils/bili-comment.js";
 import { buildDouyinCommentRenderData, fetchDouyinComments, getDouyinEmojiMap } from "../utils/douyin-comment.js";
 import {
@@ -6647,24 +6647,12 @@ export class tools extends plugin {
             // 正常发送视频
             if (videoSize > videoSizeLimit) {
                 e.reply(`当前视频大小：${videoSize}MB，\n大于设置的最大限制：${videoSizeLimit}MB，\n改为${e.isPrivate ? '发送文件' : '上传群文件'}`);
-                try {
-                    await this.uploadGroupFile(e, path);
-                } catch (err) {
-                    const msg = err?.message || String(err);
-                    if (/超时|timeout/i.test(msg)) {
-                        // 大文件上传超时多半还在后台传，稍后会出现在群文件里，不提示失败
-                        logger.warn(`[R插件][上传群文件] 上传超时，文件可能稍后出现在群文件中：${path}`);
-                        return true;
-                    }
-                    logger.warn(`[R插件][上传群文件] 上传失败：${msg}`);
-                    // 群里不允许成员传文件、QQBot 不支持群文件等情况，提示一下，不再报错
-                    const reason = /-36|仅允许群主和管理员/.test(msg) ? '本群仅群主和管理员可以上传文件' : '当前环境无法上传群文件';
-                    await e.reply(`视频太大（${videoSize}MB），${reason}，已取消发送`);
+                const uploaded = await this.uploadGroupFile(e, path);
+                // 超时时协议端可能还在读这个文件，先不删
+                if (uploaded !== 'timeout') {
                     await checkAndRemoveFile(path);
-                    return false;
                 }
-                await checkAndRemoveFile(path);
-                return true;
+                return uploaded !== false;
             } else {
                 // 使用 replyWithRetry 包装视频发送，自动处理重发
                 const result = await replyWithRetry(e, Bot, segment.video(path));
@@ -6697,18 +6685,22 @@ export class tools extends plugin {
      * 上传到群文件
      * @param e             交互事件
      * @param path          上传的文件所在路径
-     * @return {Promise<void>}
+     * @return {Promise<boolean|string>} 成功 true，失败 false（已提示），超时 'timeout'
      */
     async uploadGroupFile(e, path) {
-        // 私聊没有群文件，改为以文件发送
-        if (e.isPrivate) {
-            return e.friend.sendFile(path);
-        }
-        // 判断是否是ICQQ
-        if (e.bot?.sendUni) {
-            await e.group.fs.upload(path);
-        } else {
-            await e.group.sendFile(path);
+        try {
+            // 私聊没有群文件，改为以文件发送
+            if (e.isPrivate) {
+                await e.friend.sendFile(path);
+            } else if (e.bot?.sendUni) {
+                // 判断是否是ICQQ
+                await e.group.fs.upload(path);
+            } else {
+                await e.group.sendFile(path);
+            }
+            return true;
+        } catch (err) {
+            return handleUploadError(e, err, path);
         }
     }
 }

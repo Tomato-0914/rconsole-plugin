@@ -40,6 +40,25 @@ export async function checkFileExists(filePath) {
  * @param {string} file - 文件路径
  * @returns {Promise<void>}
  */
+/**
+ * 上传群文件失败时的处理：超时只记日志（多半还在后台传），其他情况在群里提示一下，不再抛错
+ * @param e     交互事件
+ * @param err   上传时抛出的错误
+ * @param file  上传的文件路径
+ * @returns {Promise<boolean|string>} 超时返回 'timeout'，其他失败返回 false
+ */
+export async function handleUploadError(e, err, file) {
+    const msg = err?.message || String(err);
+    if (/超时|timeout/i.test(msg)) {
+        logger.warn(`[R插件][上传群文件] 上传超时，文件可能稍后出现在群文件中：${file}`);
+        return 'timeout';
+    }
+    logger.warn(`[R插件][上传群文件] 上传失败：${msg}`);
+    const reason = /-36|仅允许群主和管理员/.test(msg) ? '本群仅群主和管理员可以上传文件' : '当前环境无法上传群文件';
+    await e.reply(`文件上传失败：${reason}`).catch(() => {});
+    return false;
+}
+
 export async function checkAndRemoveFile(file) {
     try {
         await fs.access(file);

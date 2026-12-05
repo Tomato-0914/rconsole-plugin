@@ -8,7 +8,7 @@ import { NETEASE_API_CN, NETEASE_SONG_DOWNLOAD, NETEASE_TEMP_API } from "../cons
 import { COMMON_USER_AGENT, REDIS_YUNZAI_ISOVERSEA, REDIS_YUNZAI_SONGINFO, REDIS_YUNZAI_CLOUDSONGLIST } from "../constants/constant.js";
 import { downloadAudio, retryAxiosReq } from "../utils/common.js";
 import { redisExistKey, redisGetKey, redisSetKey } from "../utils/redis-util.js";
-import { checkAndRemoveFile, checkFileExists, splitPaths } from "../utils/file.js";
+import { checkAndRemoveFile, checkFileExists, handleUploadError, splitPaths } from "../utils/file.js";
 import { sendMusicCard, sendCustomMusicCard, getGroupFileUrl, getReplyMsg } from "../utils/yunzai-util.js";
 import {
     createSongItem,
@@ -1057,14 +1057,19 @@ export class songRequest extends plugin {
      * 上传到群文件
      * @param e             交互事件
      * @param path          上传的文件所在路径
-     * @return {Promise<void>}
+     * @return {Promise<boolean|string>} 成功 true，失败 false（已提示），超时 'timeout'
      */
     async uploadGroupFile(e, path) {
-        // 判断是否是ICQQ
-        if (e.bot?.sendUni) {
-            await e.group.fs.upload(path);
-        } else {
-            await e.group.sendFile(path);
+        try {
+            // 判断是否是ICQQ
+            if (e.bot?.sendUni) {
+                await e.group.fs.upload(path);
+            } else {
+                await e.group.sendFile(path);
+            }
+            return true;
+        } catch (err) {
+            return handleUploadError(e, err, path);
         }
     }
 
