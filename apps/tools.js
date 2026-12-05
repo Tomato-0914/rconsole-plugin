@@ -1521,7 +1521,7 @@ export class tools extends plugin {
 
                 // 如果没有传入的路径（普通图集逻辑），则需要下载
                 if (!musicPath) {
-                    logger.info(`[R插件][抖音背景音乐] 开始下载: ${fullTitle}`);
+                    logger.info(`[R插件][抖音背景音乐] 开始下载: ${musicTitle}`);
                     const downloadPath = this.getCurDownloadPath(e);
                     await mkdirIfNotExists(downloadPath);
                     const fileName = `douyin_bgm_${Date.now()}`;
