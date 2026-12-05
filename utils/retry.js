@@ -26,6 +26,12 @@ export async function replyWithRetry(e, Bot, message, ...args) {
         return result;
     }
 
+    // 请求超时多半是文件大、协议端还没传完，消息往往会晚点送达，重发会导致发两遍
+    if (isTimeoutResult(result)) {
+        console.warn('[R插件][Retry] 发送超时，消息可能稍后送达，不再重发');
+        return result;
+    }
+
     console.warn('[R插件][Retry] 消息发送失败，尝试处理媒体后重试');
 
     // 重置计数器和临时文件列表
@@ -63,6 +69,14 @@ export async function replyWithRetry(e, Bot, message, ...args) {
         await cleanupTempFiles();
         return result;
     }
+}
+
+/**
+ * 判断 e.reply 的结果是否为请求超时（TRSS 发送失败时返回 { error: [err] }）
+ */
+function isTimeoutResult(result) {
+    const errors = [].concat(result?.error || []);
+    return errors.some(err => /超时|timeout/i.test(err?.message || String(err)));
 }
 
 /**

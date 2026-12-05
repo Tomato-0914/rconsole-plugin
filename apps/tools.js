@@ -6647,7 +6647,23 @@ export class tools extends plugin {
             // 正常发送视频
             if (videoSize > videoSizeLimit) {
                 e.reply(`当前视频大小：${videoSize}MB，\n大于设置的最大限制：${videoSizeLimit}MB，\n改为${e.isPrivate ? '发送文件' : '上传群文件'}`);
-                await this.uploadGroupFile(e, path); // uploadGroupFile 内部会处理删除
+                try {
+                    await this.uploadGroupFile(e, path);
+                } catch (err) {
+                    const msg = err?.message || String(err);
+                    if (/超时|timeout/i.test(msg)) {
+                        // 大文件上传超时多半还在后台传，稍后会出现在群文件里，不提示失败
+                        logger.warn(`[R插件][上传群文件] 上传超时，文件可能稍后出现在群文件中：${path}`);
+                        return true;
+                    }
+                    logger.warn(`[R插件][上传群文件] 上传失败：${msg}`);
+                    // 群里不允许成员传文件、QQBot 不支持群文件等情况，提示一下，不再报错
+                    const reason = /-36|仅允许群主和管理员/.test(msg) ? '本群仅群主和管理员可以上传文件' : '当前环境无法上传群文件';
+                    await e.reply(`视频太大（${videoSize}MB），${reason}，已取消发送`);
+                    await checkAndRemoveFile(path);
+                    return false;
+                }
+                await checkAndRemoveFile(path);
                 return true;
             } else {
                 // 使用 replyWithRetry 包装视频发送，自动处理重发
